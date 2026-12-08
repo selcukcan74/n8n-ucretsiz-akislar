@@ -1,0 +1,182 @@
+{
+  "name": "Workflow'ları her gece GitHub'a yedekle",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 3
+            }
+          ]
+        }
+      },
+      "id": "b8624a0c-47b2-56e4-a4d2-bd979030aac6",
+      "name": "Her gece 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "filters": {},
+        "requestOptions": {}
+      },
+      "id": "b4cce355-8be5-5469-ad9f-8ce34bb13dfb",
+      "name": "Workflow'ları al",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst sahip = 'GITHUB_KULLANICI_ADIN';\nconst repo = 'n8n-yedek';\nreturn $input.all().map(i => {\n  const w = i.json;\n  const ad = (w.name || 'adsiz').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');\n  const yol = `workflows/${ad}-${w.id}.json`;\n  return { json: {\n    url: `https://api.github.com/repos/${sahip}/${repo}/contents/${yol}`,\n    icerik: Buffer.from(JSON.stringify(w, null, 2)).toString('base64'),\n    ad: w.name,\n  } };\n});"
+      },
+      "id": "f5fe494b-1b7b-5ccb-9edb-13e4475c97b1",
+      "name": "Dosyayı hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "1d31aef4-3408-5127-9917-e7797a7d2eff",
+      "name": "Var mı bak",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst hazir = $('Dosyayı hazırla').all();\nreturn $input.all().map((i, n) => ({ json: { ...hazir[n].json, sha: i.json.sha || null } }));"
+      },
+      "id": "c26c9290-a09f-57a7-a9fb-f0b81b2d8a38",
+      "name": "sha ekle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ message: 'yedek: ' + $json.ad, content: $json.icerik }, $json.sha ? { sha: $json.sha } : {})) }}",
+        "options": {}
+      },
+      "id": "1f5bd1e4-e68c-5678-9bc0-db30ce25d70a",
+      "name": "GitHub'a yaz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Gece yedeği\n1. GitHub'da özel bir repo aç (ör. n8n-yedek).\n2. 'Dosyayı hazırla'da kullanıcı adını yaz.\n3. n8n API credential'ı (Settings → n8n API) ve GitHub credential'ı bağla.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Her gece 03:00": {
+      "main": [
+        [
+          {
+            "node": "Workflow'ları al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow'ları al": {
+      "main": [
+        [
+          {
+            "node": "Dosyayı hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dosyayı hazırla": {
+      "main": [
+        [
+          {
+            "node": "Var mı bak",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Var mı bak": {
+      "main": [
+        [
+          {
+            "node": "sha ekle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "sha ekle": {
+      "main": [
+        [
+          {
+            "node": "GitHub'a yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,163 @@
+{
+  "name": "Aday listesine kişisel ilk mesaj + WhatsApp bağlantısı",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "de07d05f-8ce7-513c-8dc5-75994c3d7c27",
+      "name": "Mesajları hazırla",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_TABLO_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Adaylar"
+        },
+        "options": {}
+      },
+      "id": "af22584c-008d-520e-a07a-71b8e133ced9",
+      "name": "Adayları al",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Kendi adını ve ne yaptığını tek cümleyle yaz. Mesajlar işletmenin durumuna göre seçilir.\nconst BEN = 'BURAYA_ADIN';\nconst NE_YAPIYORUM = 'işletmeler için gelen mesajları, randevuları ve tekrar eden işleri otomatik hâle getiriyorum';\n\nconst sablon = a => {\n  const not = a['Not'] || '';\n  if (not.includes('Web sitesi yok')) return `Merhaba, ${a['İşletme']} için yazıyorum. Haritalar'da ${a['Yorum']} yorumunuzu gördüm, müşteriniz belli ki az değil. ` +\n    `Web siteniz görünmüyor; bu durumda müşteriler size çoğunlukla telefon ve mesajla ulaşıyordur. ` +\n    `Ben ${NE_YAPIYORUM}. Sizde gün içinde en çok vakit alan mesaj ya da iş hangisi?\\n${BEN}`;\n  if (not.includes('Yoğun işletme')) return `Merhaba, ${a['İşletme']} için yazıyorum. ${a['Yorum']} yorum epey yoğun bir işletme demek. ` +\n    `Bu yoğunlukta en çok vakit genelde aynı soruları cevaplamaya ve randevu ayarlamaya gidiyor. ` +\n    `Ben ${NE_YAPIYORUM}. Sizde bu işleri şu an kim yapıyor?\\n${BEN}`;\n  if (not.includes('Puanı düşük')) return `Merhaba, ${a['İşletme']} için yazıyorum. Haritalar'daki puanınız ${String(a['Puan']).replace('.', ',')}. ` +\n    `Memnun kalan müşteriye otomatik teşekkür ve yorum isteği giden küçük bir sistem, puanı yükseltmenin en sessiz yolu. ` +\n    `Nasıl çalıştığını 2 dakikalık bir videoyla göstermemi ister misiniz?\\n${BEN}`;\n  return `Merhaba, ${a['İşletme']} için yazıyorum. Ben ${NE_YAPIYORUM}. ` +\n    `Sizde her gün tekrar eden bir iş varsa söyleyin, ücretsiz bakıp otomatikleşebilir mi söyleyeyim.\\n${BEN}`;\n};\n\n// 0532 123 45 67 → 905321234567 (yalnızca cep numaralarında WhatsApp bağlantısı üretir)\nconst wa = tel => {\n  let n = String(tel || '').replace(/\\D/g, '');\n  if (n.startsWith('90')) n = n.slice(2);\n  if (n.startsWith('0')) n = n.slice(1);\n  return /^5\\d{9}$/.test(n) ? '90' + n : '';\n};\n\n// Mesajı zaten yazılmış satırlara dokunma\nreturn $input.all().filter(i => i.json['İşletme'] && !i.json['Mesaj']).map(i => {\n  const mesaj = sablon(i.json);\n  const no = wa(i.json['Telefon']);\n  return { json: {\n    'ID': i.json['ID'],\n    'Mesaj': mesaj,\n    'WhatsApp': no ? `https://wa.me/${no}?text=${encodeURIComponent(mesaj)}` : '',\n    'Durum': 'Mesaj hazır',\n  } };\n});"
+      },
+      "id": "615b4736-dd74-5167-9014-72c277117e7f",
+      "name": "Mesajı yaz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_TABLO_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Adaylar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Mesaj",
+              "displayName": "Mesaj",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "WhatsApp",
+              "displayName": "WhatsApp",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Durum",
+              "displayName": "Durum",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e14bc0-1241-5842-8d9f-bf624528a35b",
+      "name": "Tabloya yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## İlk mesaj\n1. Maps → aday listesi akışının tablosunu kullanır ('Adaylar').\n2. Tabloya 'Mesaj' ve 'WhatsApp' sütunlarını ekle.\n3. 'Mesajı yaz'da adını yaz, çalıştır.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Mesajları hazırla": {
+      "main": [
+        [
+          {
+            "node": "Adayları al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adayları al": {
+      "main": [
+        [
+          {
+            "node": "Mesajı yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mesajı yaz": {
+      "main": [
+        [
+          {
+            "node": "Tabloya yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

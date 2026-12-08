@@ -1,0 +1,127 @@
+{
+  "name": "Workflow'larından canlı portfolyo sayfası",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "portfolyo",
+        "httpMethod": "GET",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "cf91dc39-6743-58fd-b170-5c0c67e7eb57",
+      "name": "Sayfa açıldı",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a6128822-f210-5efb-b2b6-9b46474d7491"
+    },
+    {
+      "parameters": {
+        "filters": {},
+        "requestOptions": {}
+      },
+      "id": "b4cce355-8be5-5469-ad9f-8ce34bb13dfb",
+      "name": "Workflow'ları al",
+      "type": "n8n-nodes-base.n8n",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Yalnızca 'portfolyo' etiketli workflow'lar gösterilir. Credential, ID, URL, müşteri verisi sayfaya girmez:\n// sadece akışın adı, açıklaması, tetikleyicisi ve kullandığı araçların adları.\nconst AD = 'BURAYA_ADIN';\nconst UNVAN = 'İşletmeler için n8n otomasyonları';\nconst ILETISIM = 'BURAYA_ILETISIM (e-posta ya da WhatsApp)';\n\nconst ARAC = { googleSheets: 'Google Sheets', gmail: 'Gmail', googleDrive: 'Google Drive', googleCalendar: 'Google Takvim',\n  telegram: 'Telegram', slack: 'Slack', notion: 'Notion', airtable: 'Airtable', hubspot: 'HubSpot', pipedrive: 'Pipedrive',\n  openAi: 'OpenAI', lmChatOpenAi: 'OpenAI', lmChatAnthropic: 'Claude', agent: 'AI Agent', whatsApp: 'WhatsApp',\n  stripe: 'Stripe', shopify: 'Shopify', wooCommerce: 'WooCommerce', typeform: 'Typeform', formTrigger: 'n8n Form',\n  webhook: 'Webhook', scheduleTrigger: 'Zamanlayıcı', emailSend: 'E-posta', httpRequest: 'API bağlantısı' };\nconst ATLA = ['stickyNote', 'code', 'set', 'if', 'switch', 'merge', 'noOp', 'filter', 'splitOut', 'aggregate',\n  'respondToWebhook', 'wait', 'manualTrigger', 'errorTrigger', 'n8n'];\nconst kisa = t => t.split('.').pop();\nconst ad = t => { const k = kisa(t); const s = k.replace(/Trigger$/, ''); return ARAC[k] || ARAC[s] || null; };\nconst kac = s => String(s).replace(/[&<>\"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\n\nconst kartlar = $input.all().map(i => i.json)\n  .filter(w => (w.tags || []).some(t => (t.name || t) === 'portfolyo'))\n  .map(w => {\n    const dugumler = w.nodes || [];\n    const not = dugumler.find(n => n.type.endsWith('stickyNote') && /^portfolyo:/i.test(n.parameters.content || ''));\n    const aciklama = not ? not.parameters.content.replace(/^portfolyo:\\s*/i, '').trim() : '';\n    const tetik = dugumler.find(n => /Trigger$|webhook$/i.test(n.type));\n    const araclar = [...new Set(dugumler.filter(n => !ATLA.includes(kisa(n.type).replace(/Trigger$/, ''))).map(n => ad(n.type)).filter(Boolean))];\n    return `<article><h2>${kac(w.name)}</h2>${aciklama ? `<p>${kac(aciklama)}</p>` : ''}\n      <div class=\"meta\">${tetik ? `<span>Başlatan: ${kac(ad(tetik.type) || 'Tetikleyici')}</span>` : ''}\n      <span>${dugumler.filter(n => !n.type.endsWith('stickyNote')).length} adım</span>${w.active ? '<span>Canlıda çalışıyor</span>' : ''}</div>\n      <div class=\"araclar\">${araclar.map(a => `<b>${kac(a)}</b>`).join('')}</div></article>`;\n  });\n\nconst html = `<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>${kac(AD)} · Otomasyon portfolyosu</title><style>\nbody{margin:0;font:16px/1.55 system-ui,sans-serif;background:#0d0d0d;color:#f2efe8}main{max-width:860px;margin:auto;padding:48px 20px}\nh1{font-size:34px;margin:0}header p{color:#b9b3a6;margin:6px 0 32px}article{border:1px solid #2b2b2b;border-radius:14px;padding:20px;margin:0 0 16px;background:#141414}\nh2{font-size:20px;margin:0 0 6px}article p{margin:0 0 12px;color:#d8d3c8}.meta span{display:inline-block;margin:0 14px 8px 0;color:#d4a54a;font-size:14px}\n.araclar b{display:inline-block;font-weight:500;font-size:13px;border:1px solid #3a3a3a;border-radius:99px;padding:3px 10px;margin:0 6px 6px 0}\nfooter{margin-top:32px;color:#b9b3a6}</style></head><body><main><header><h1>${kac(AD)}</h1><p>${kac(UNVAN)} · ${kartlar.length} otomasyon</p></header>\n${kartlar.join('\\n') || '<p>Henüz portfolyo etiketli otomasyon yok.</p>'}<footer>İletişim: ${kac(ILETISIM)}</footer></main></body></html>`;\nreturn [{ json: { html } }];"
+      },
+      "id": "b08a0ed6-2065-503d-aabd-7c4b9fc7830e",
+      "name": "Sayfayı yaz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "7df872a9-9588-5957-b1aa-034335f7753e",
+      "name": "Sayfayı göster",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Portfolyo\n1. n8n API credential'ı (Settings → n8n API) 'Workflow'ları al'a bağla.\n2. Göstermek istediğin akışlara 'portfolyo' etiketi ekle; içine 'Portfolyo: ...' diye başlayan bir not koy.\n3. 'Sayfayı yaz'da adını ve iletişimini yaz. Aktif et, Production URL'i müşteriye gönder.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Sayfa açıldı": {
+      "main": [
+        [
+          {
+            "node": "Workflow'ları al",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow'ları al": {
+      "main": [
+        [
+          {
+            "node": "Sayfayı yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sayfayı yaz": {
+      "main": [
+        [
+          {
+            "node": "Sayfayı göster",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

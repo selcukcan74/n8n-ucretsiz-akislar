@@ -1,0 +1,219 @@
+{
+  "name": "Google Maps → müşteri adayı listesi (Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Müşteri adayı ara",
+        "formDescription": "Sektör + semt yaz. Ör: diş kliniği Kadıköy",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Arama",
+              "placeholder": "diş kliniği Kadıköy",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f8e473cf-78c8-5364-b81f-8eaeb06195ca",
+      "name": "Ne arıyorsun?",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "dfe9a019-6300-5475-b299-1a52b586065b"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.id,places.displayName,places.formattedAddress,places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,places.googleMapsUri,places.businessStatus"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: $json.Arama, languageCode: 'tr', regionCode: 'TR', pageSize: 20 }) }}",
+        "options": {}
+      },
+      "id": "dbcb34ec-360c-557b-9fd2-c9206bc55ed5",
+      "name": "Maps'te ara",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Kapalı işletmeleri at, her işletmeye bir not yaz: kime önce ulaşacağını bu not söyler.\nconst arama = $('Ne arıyorsun?').first().json.Arama;\nconst yerler = ($json.places || []).filter(p => p.businessStatus !== 'CLOSED_PERMANENTLY');\nreturn yerler.map(p => {\n  const notlar = [];\n  if (!p.websiteUri) notlar.push('Web sitesi yok');\n  if ((p.userRatingCount || 0) >= 100) notlar.push('Yoğun işletme (100+ yorum)');\n  if (p.rating && p.rating < 4) notlar.push('Puanı düşük, yorum yönetimi derdi olabilir');\n  return { json: {\n    'ID': p.id,\n    'İşletme': p.displayName ? p.displayName.text : '',\n    'Telefon': p.nationalPhoneNumber || '',\n    'Web': p.websiteUri || '',\n    'Puan': p.rating || '',\n    'Yorum': p.userRatingCount || 0,\n    'Adres': p.formattedAddress || '',\n    'Harita': p.googleMapsUri || '',\n    'Not': notlar.join(' · '),\n    'Arama': arama,\n  } };\n});"
+      },
+      "id": "08a1a978-ade9-563f-b408-6b93a7bd62f9",
+      "name": "Adayları ayıkla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_TABLO_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Adaylar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "İşletme",
+              "displayName": "İşletme",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telefon",
+              "displayName": "Telefon",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Web",
+              "displayName": "Web",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Puan",
+              "displayName": "Puan",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Yorum",
+              "displayName": "Yorum",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Adres",
+              "displayName": "Adres",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Harita",
+              "displayName": "Harita",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Not",
+              "displayName": "Not",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Arama",
+              "displayName": "Arama",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e14bc0-1241-5842-8d9f-bf624528a35b",
+      "name": "Tabloya yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Maps → aday listesi\n1. Google Cloud'da Places API (New) aç, API anahtarı al.\n2. Header Auth credential: ad X-Goog-Api-Key, değer olarak API anahtarın.\n3. Tablo ID'si; 'Adaylar' sayfası, ilk satır başlıklar.\n4. Formu aç, 'diş kliniği Kadıköy' gibi ara.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Ne arıyorsun?": {
+      "main": [
+        [
+          {
+            "node": "Maps'te ara",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Maps'te ara": {
+      "main": [
+        [
+          {
+            "node": "Adayları ayıkla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adayları ayıkla": {
+      "main": [
+        [
+          {
+            "node": "Tabloya yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,182 @@
+{
+  "name": "Gelen faturaları Drive + Sheets'e arşivle",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyHour"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "has:attachment (fatura OR invoice OR e-arşiv)"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "id": "20b0ab2a-6509-5dda-995c-d56c65a55048",
+      "name": "Yeni fatura e-postası",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst cikti = [];\nfor (const i of $input.all()) {\n  for (const [anahtar, dosya] of Object.entries(i.binary || {})) {\n    if (!/pdf|xml|zip|image/.test(dosya.mimeType || '')) continue;\n    cikti.push({\n      json: {\n        tarih: new Date(i.json.date || Date.now()).toISOString().slice(0, 10),\n        gonderen: (i.json.from && i.json.from.text) || '',\n        konu: i.json.subject || '',\n        dosya_adi: dosya.fileName,\n      },\n      binary: { data: dosya },\n    });\n  }\n}\nreturn cikti;"
+      },
+      "id": "d3e4437d-86e5-5adc-8364-ea9e482c349c",
+      "name": "Ekleri ayır",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.tarih }} - {{ $json.dosya_adi }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_KLASOR_ID"
+        },
+        "options": {}
+      },
+      "id": "4ee4d852-e967-56cb-bd57-b0bce1aab8d7",
+      "name": "Drive'a yükle",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_TABLO_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Faturalar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Tarih": "={{ $('Ekleri ayır').item.json.tarih }}",
+            "Gönderen": "={{ $('Ekleri ayır').item.json.gonderen }}",
+            "Konu": "={{ $('Ekleri ayır').item.json.konu }}",
+            "Dosya": "={{ $json.webViewLink }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Gönderen",
+              "displayName": "Gönderen",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Konu",
+              "displayName": "Konu",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Dosya",
+              "displayName": "Dosya",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e14bc0-1241-5842-8d9f-bf624528a35b",
+      "name": "Tabloya yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Fatura arşivi\n1. Gmail, Drive ve Sheets credential'larını bağla.\n2. Drive klasör ID'si ve tablo ID'sini yaz.\n3. Tabloda 'Faturalar' sayfası, başlıklar: Tarih, Gönderen, Konu, Dosya.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Yeni fatura e-postası": {
+      "main": [
+        [
+          {
+            "node": "Ekleri ayır",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ekleri ayır": {
+      "main": [
+        [
+          {
+            "node": "Drive'a yükle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive'a yükle": {
+      "main": [
+        [
+          {
+            "node": "Tabloya yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

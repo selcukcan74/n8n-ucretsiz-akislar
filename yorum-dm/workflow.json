@@ -1,0 +1,172 @@
+{
+  "name": "Instagram yorumunda kelime → otomatik DM",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "instagram-yorum",
+        "httpMethod": "GET",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "aaf340a3-6f5c-5e05-9c47-e950c9df65f2",
+      "name": "Meta doğrulama",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -160
+      ],
+      "webhookId": "cefdb3ff-e83b-5c4a-9edb-811f8eba9f15"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.verify_token'] === 'BURAYA_DOGRULAMA_KELIMESI' ? $json.query['hub.challenge'] : 'hata' }}",
+        "options": {}
+      },
+      "id": "f5282a6d-ce8a-5db7-bdac-3b9a505e129e",
+      "name": "Challenge döndür",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "path": "instagram-yorum",
+        "httpMethod": "POST",
+        "options": {}
+      },
+      "id": "9e154e0b-5a00-59cc-81f8-f65a8562a58d",
+      "name": "Yorum geldi",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "f672da5c-3231-5f32-b753-f24c15b93bac"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Kelime → gönderilecek mesaj. Büyük/küçük harf ve Türkçe karakter farkı önemsiz.\nconst KELIMELER = {\n  REHBER: 'Selam! İstediğin rehber burada: https://BURAYA_BAGLANTI',\n};\nconst sade = s => (s || '').toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G')\n  .replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C');\nconst cikti = [];\nfor (const giris of ($json.body.entry || [])) {\n  for (const d of (giris.changes || [])) {\n    if (d.field !== 'comments' || !d.value) continue;\n    if (d.value.from && d.value.from.id === giris.id) continue; // kendi cevabımız\n    const metin = sade(d.value.text);\n    for (const [k, mesaj] of Object.entries(KELIMELER)) {\n      if (metin.split(/[^A-Z0-9]+/).includes(sade(k))) {\n        cikti.push({ json: { hesap: giris.id, yorum_id: d.value.id, mesaj } });\n        break;\n      }\n    }\n  }\n}\nreturn cikti;"
+      },
+      "id": "a6cd3966-0aa0-5346-8d9f-a38300bedce1",
+      "name": "Kelimeyi bul",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v23.0/{{ $json.hesap }}/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ recipient: { comment_id: $json.yorum_id }, message: { text: $json.mesaj } }) }}",
+        "options": {}
+      },
+      "id": "e081a2d0-2802-5b68-a41b-3ccb782de70e",
+      "name": "DM gönder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.instagram.com/v23.0/{{ $('Kelimeyi bul').item.json.yorum_id }}/replies",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: 'DM kutunu kontrol et 📩' }) }}",
+        "options": {}
+      },
+      "id": "f747cb08-179d-56a4-b27e-d896d823a5e2",
+      "name": "Yoruma cevap yaz",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "content": "## Yorum → DM\n1. Header Auth credential: Authorization = Bearer <Instagram erişim anahtarın>.\n2. Doğrulama kelimesini ve KELIMELER listesini yaz.\n3. Meta uygulamanda webhook: bu akışın Production URL'i, alan: comments.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Meta doğrulama": {
+      "main": [
+        [
+          {
+            "node": "Challenge döndür",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yorum geldi": {
+      "main": [
+        [
+          {
+            "node": "Kelimeyi bul",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kelimeyi bul": {
+      "main": [
+        [
+          {
+            "node": "DM gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DM gönder": {
+      "main": [
+        [
+          {
+            "node": "Yoruma cevap yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

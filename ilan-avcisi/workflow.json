@@ -1,0 +1,151 @@
+{
+  "name": "Freelance otomasyon ilanlarını yakala → Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "c806eeae-f2a1-52d9-96cd-e2593ec4a851",
+      "name": "Her 30 dakikada",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// İlan arama RSS adresleri. Google Alerts: alert oluştur → 'Teslim şekli: RSS feed' → adresi buraya yapıştır.\nreturn [\n  'https://www.reddit.com/r/forhire/new/.rss',\n  'https://www.reddit.com/r/n8n/new/.rss',\n  'https://www.reddit.com/r/automation/new/.rss',\n  'https://weworkremotely.com/remote-jobs.rss',\n  // 'https://www.google.com/alerts/feeds/BURAYA/ALERT_ID',\n].map(url => ({ json: { url } }));"
+      },
+      "id": "24bf33c1-0cee-5793-83d1-95d19cdd4947",
+      "name": "Kaynaklar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "ignoreSSL": false
+        }
+      },
+      "id": "55be6d86-ff0a-534b-9e42-cb5942d707da",
+      "name": "RSS oku",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// 1) Anahtar kelime geçmeyenleri at  2) Daha önce gönderilenleri at (akış aktifken hafızada tutulur)\nconst ARA = ['n8n', 'zapier', 'make.com', 'automation', 'otomasyon', 'workflow', 'ai agent', 'chatbot'];\n// Hizmet satan paylaşımlar iş ilanı değil; r/n8n'de yalnızca iş arayan paylaşımlar kalsın\nconst ATLA = ['[for hire]', 'for hire]', 'offering'];\nconst IS_ISARETI = ['hiring', 'looking for', 'need', 'budget', 'paid', 'task]', 'arıyorum', 'arıyoruz'];\nconst isaretGerekmez = x => !/reddit\\.com\\/r\\/(n8n|automation)\\//.test(x.link);   // bu forumlarda ilan işareti şart\nconst hafiza = $getWorkflowStaticData('global');\nhafiza.gorulen = hafiza.gorulen || [];\nconst yeni = [];\nfor (const i of $input.all()) {\n  const x = i.json;\n  if (!x.link || hafiza.gorulen.includes(x.link)) continue;\n  const metin = `${x.title || ''} ${x.contentSnippet || x.content || ''}`.toLowerCase();\n  if (!ARA.some(k => metin.includes(k))) continue;\n  if (ATLA.some(k => metin.includes(k))) continue;\n  if (!isaretGerekmez(x) && !IS_ISARETI.some(k => metin.includes(k))) continue;\n  hafiza.gorulen.push(x.link);\n  yeni.push(x);\n}\nhafiza.gorulen = hafiza.gorulen.slice(-500);\nreturn yeni.slice(0, 10).map(x => ({ json: {\n  metin: `💼 Yeni ilan\\n\\n${x.title}\\n\\n${(x.contentSnippet || '').replace(/\\s+/g, ' ').slice(0, 500)}\\n\\n🔗 ${x.link}`,\n} }));"
+      },
+      "id": "cc4f4703-e69f-5a6c-88c6-fafded4d564c",
+      "name": "Yeni ve uygun ilanlar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "BURAYA_CHAT_ID",
+        "text": "={{ $json.metin }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "d7f484e6-772f-5d3f-82a3-27ae18ef9ef8",
+      "name": "Telegram'a gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## İlan avcısı\n1. Telegram credential'ı ve chat ID.\n2. 'Kaynaklar'a kendi RSS adreslerini ekle (Google Alerts).\n3. Akışı AKTİF et: aynı ilanı iki kez göndermeme hafızası yalnızca aktif akışta çalışır.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Her 30 dakikada": {
+      "main": [
+        [
+          {
+            "node": "Kaynaklar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaynaklar": {
+      "main": [
+        [
+          {
+            "node": "RSS oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS oku": {
+      "main": [
+        [
+          {
+            "node": "Yeni ve uygun ilanlar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yeni ve uygun ilanlar": {
+      "main": [
+        [
+          {
+            "node": "Telegram'a gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

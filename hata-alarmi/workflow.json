@@ -1,0 +1,89 @@
+{
+  "name": "Hata alarmı → Telegram",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "af39ba9e-1e0f-5021-beb5-43cedc198cff",
+      "name": "Hata olunca",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst e = $json.execution || {};\nconst w = $json.workflow || {};\nconst satirlar = [\n  '🚨 Workflow hata verdi',\n  `Akış: ${w.name || '?'}`,\n  `Düğüm: ${e.lastNodeExecuted || '?'}`,\n  `Hata: ${(e.error && e.error.message || 'bilinmiyor').slice(0, 400)}`,\n  `Zaman: ${new Date().toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul' })}`,\n];\nif (e.url) satirlar.push(`Kayıt: ${e.url}`);\nreturn [{ json: { metin: satirlar.join('\\n') } }];"
+      },
+      "id": "92c80605-6266-50f7-8f96-7cfa49db0754",
+      "name": "Mesajı hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "BURAYA_CHAT_ID",
+        "text": "={{ $json.metin }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "d7f484e6-772f-5d3f-82a3-27ae18ef9ef8",
+      "name": "Telegram'a gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Hata alarmı\n1. Telegram düğümüne kendi bot credential'ını bağla.\n2. Chat ID'ni yaz.\n3. Kaydet. Diğer workflow'larda Settings → Error Workflow → bu akış.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Hata olunca": {
+      "main": [
+        [
+          {
+            "node": "Mesajı hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mesajı hazırla": {
+      "main": [
+        [
+          {
+            "node": "Telegram'a gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

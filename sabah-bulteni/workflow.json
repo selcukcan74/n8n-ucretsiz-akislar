@@ -1,0 +1,150 @@
+{
+  "name": "Takip ettiğin sitelerden sabah bülteni → Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "b902dc3b-d6b5-579a-969e-8bd656ca14b6",
+      "name": "Her sabah 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Kendi RSS adreslerini yaz (blog, haber, YouTube kanalı: https://www.youtube.com/feeds/videos.xml?channel_id=...)\nreturn [\n  'https://blog.n8n.io/rss/',\n  'https://www.youtube.com/feeds/videos.xml?channel_id=BURAYA_KANAL_ID',\n].map(url => ({ json: { url } }));"
+      },
+      "id": "24bf33c1-0cee-5793-83d1-95d19cdd4947",
+      "name": "Kaynaklar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {
+          "ignoreSSL": false
+        }
+      },
+      "id": "55be6d86-ff0a-534b-9e42-cb5942d707da",
+      "name": "RSS oku",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst sinir = Date.now() - 24 * 3600 * 1000;\nconst yeni = $input.all().map(i => i.json)\n  .filter(x => x.link && new Date(x.isoDate || x.pubDate || 0).getTime() > sinir)\n  .slice(0, 15);\nif (!yeni.length) return [];\nconst metin = '☀️ Sabah bülteni\\n\\n' + yeni.map((x, n) => `${n + 1}. ${x.title}\\n${x.link}`).join('\\n\\n');\nreturn [{ json: { metin: metin.slice(0, 4000) } }];"
+      },
+      "id": "877f1944-60f7-53ea-abd9-2a44cb155c34",
+      "name": "Son 24 saat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "BURAYA_CHAT_ID",
+        "text": "={{ $json.metin }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "d7f484e6-772f-5d3f-82a3-27ae18ef9ef8",
+      "name": "Telegram'a gönder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Sabah bülteni\n1. 'Kaynaklar' düğümüne RSS adreslerini yaz.\n2. Telegram credential'ı ve chat ID.\n3. Son 24 saatte yeni bir şey yoksa mesaj gitmez.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Her sabah 08:00": {
+      "main": [
+        [
+          {
+            "node": "Kaynaklar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaynaklar": {
+      "main": [
+        [
+          {
+            "node": "RSS oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS oku": {
+      "main": [
+        [
+          {
+            "node": "Son 24 saat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Son 24 saat": {
+      "main": [
+        [
+          {
+            "node": "Telegram'a gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
