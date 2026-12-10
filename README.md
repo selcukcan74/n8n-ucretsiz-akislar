@@ -14,6 +14,9 @@ Türkçe kurulum rehberi var. Hepsi ücretsiz, credential içermez; kendi hesapl
 | [fatura-arsivi](fatura-arsivi/) | Gmail'e gelen faturaları Drive + Sheets'e arşivler |
 | [sabah-bulteni](sabah-bulteni/) | Takip ettiğin sitelerden sabah bülteni, Telegram'a |
 | [yorum-dm](yorum-dm/) | Instagram yorumunda kelime yazana otomatik DM |
+| [firsat-avcisi](firsat-avcisi/) | Bir sektörün Google yorumlarındaki şikâyetleri toplar, hangisi otomasyonla çözülür söyler (Sheets) |
+| [yorum-cevap](yorum-cevap/) | Bir işletmenin son Google yorumlarına yapay zekâyla cevap taslakları yazar (Sheets) |
+| [musteri-onayi](musteri-onayi/) | Müşteriye tek tıklık onay/revize bağlantısı yollar, cevabı tabloya yazar, Telegram'a haber verir |
 
 ## Kurulum
 
@@ -22,6 +25,11 @@ Türkçe kurulum rehberi var. Hepsi ücretsiz, credential içermez; kendi hesapl
 3. Klasördeki README'deki adımlarla credential'larını bağla, `BURAYA_...` alanlarını doldur.
 
 n8n 2.x ile denendi. Credential'lı uçtan uca çalıştırma senin hesaplarınla yapılır; sorun olursa issue aç.
+
+## Topluluk
+
+Takılırsan ya da kurduğunu göstermek istersen Slack topluluğuna gel:
+[Flow FounderOS topluluğuna katıl](https://app.slack.com/t/flowfounderos/join/5nFxLACpWeq)
 
 ## Yenileri
 

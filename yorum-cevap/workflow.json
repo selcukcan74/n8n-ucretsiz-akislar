@@ -1,0 +1,273 @@
+{
+  "name": "Google yorumlarına yapay zekâ ile cevap taslağı (Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Yorum cevap taslağı",
+        "formDescription": "İşletmenin adını ve semtini yaz. Ör: Pati Veteriner Kliniği Bornova",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "İşletme",
+              "placeholder": "Pati Veteriner Kliniği Bornova",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Ton",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Samimi"
+                  },
+                  {
+                    "option": "Resmi"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "İmza",
+              "placeholder": "Pati Veteriner ekibi"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "34b6cf92-24e4-5a01-befd-a9afb291a17d",
+      "name": "Hangi işletme?",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "6e7632d1-1f4c-5fc7-91f9-3461998fc4e5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.displayName,places.rating,places.userRatingCount,places.reviews"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: $json['İşletme'], languageCode: 'tr', regionCode: 'TR', pageSize: 1 }) }}",
+        "options": {}
+      },
+      "id": "980ecad4-5e91-56cc-8ef0-964b576f27ce",
+      "name": "İşletmeyi bul",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst MODEL = 'gemini-2.5-flash';\nconst url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;\nconst govdeYap = istem => ({ contents: [{ role: 'user', parts: [{ text: istem }] }],\n  generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } });\n\nconst f = $('Hangi işletme?').first().json;\nconst yer = ($json.places || [])[0];\nif (!yer) throw new Error('İşletme bulunamadı. Adı Haritalar\\'daki gibi, semtiyle yaz.');\nconst ad = yer.displayName ? yer.displayName.text : f['İşletme'];\n// Yorum yazanın adı tabloya ve yapay zekâya gitmez: cevap kişiye adıyla değil, yorumuna göre yazılır.\nconst yorumlar = (yer.reviews || []).filter(r => r.text && r.text.text).map((r, i) => ({\n  sira: i + 1, puan: r.rating, zaman: r.relativePublishTimeDescription || '',\n  metin: r.text.text.replace(/\\s+/g, ' ').slice(0, 1200) }));\nif (!yorumlar.length) throw new Error('Bu işletmenin yazılı yorumu yok.');\n\nconst istem = `Sen \"${ad}\" adlı işletmenin sahibisin ve Google'daki müşteri yorumlarına cevap yazıyorsun.\nTon: ${f.Ton === 'Resmi' ? 'resmi, \"siz\" hitabı' : 'samimi ama saygılı, \"siz\" hitabı'}.${f['İmza'] ? ` Cevabı \"${f['İmza']}\" diye imzala.` : ''}\nKurallar:\n- Türkçe, her cevap 2-4 cümle. Yorumdaki somut bir noktaya değin; kalıp teşekkür yazma.\n- Olumsuz yorumda: suçlama ve savunma yok. Kısa özür, ne yapılacağı, konuşmak için işletmeyle iletişime davet.\n  Telefon, e-posta, adres UYDURMA; \"bize ulaşın\" de, yeter.\n- İndirim, hediye, para iadesi vaat etme. Yorumdaki sağlık, ödeme gibi kişisel bilgileri tekrar etme. Yorum yazanın adını kullanma.\nSadece şu JSON'u döndür: {\"cevaplar\":[{\"sira\":1,\"cevap\":\"\"}]}\n\nYorumlar:\n${yorumlar.map(y => `${y.sira}) [${y.puan}★] ${y.metin}`).join('\\n')}`;\nreturn [{ json: { url, govde: govdeYap(istem), ad, yorumlar } }];"
+      },
+      "id": "31e0978a-6154-5a57-8d8c-e6d30d2eef9f",
+      "name": "İstemi hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.govde) }}",
+        "options": {}
+      },
+      "id": "0fe57e14-b35d-589c-ab31-c6b559318a3f",
+      "name": "Yapay zekâya sor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// Gemini cevabı: candidates[0].content.parts[0].text içinde JSON metni.\nconst ham = (($json.candidates || [])[0] || {}).content;\nconst metin = ham && ham.parts ? ham.parts.map(p => p.text || '').join('') : '';\nlet veri;\ntry { veri = JSON.parse(metin.replace(/^```(json)?|```$/g, '').trim()); }\ncatch (e) { throw new Error('Yapay zekâ cevabı okunamadı. Bir kez daha çalıştır; sürerse model adını kontrol et.'); }\n\nconst g = $('İstemi hazırla').first().json;\nconst cevap = Object.fromEntries((veri.cevaplar || []).map(c => [Number(c.sira), c.cevap || '']));\nconst tarih = new Date().toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' });\nreturn g.yorumlar.map(y => ({ json: {\n  'Tarih': tarih,\n  'İşletme': g.ad,\n  'Puan': y.puan,\n  'Ne zaman': y.zaman,\n  'Yorum': y.metin.slice(0, 300),\n  'Taslak cevap': cevap[y.sira] || '',\n  'Durum': 'Taslak',\n} }));"
+      },
+      "id": "ff29264e-f06b-528f-acf1-1f4b19da9f0a",
+      "name": "Taslakları yaz",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "BURAYA_TABLO_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Cevaplar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Tarih",
+              "displayName": "Tarih",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "İşletme",
+              "displayName": "İşletme",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Puan",
+              "displayName": "Puan",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Ne zaman",
+              "displayName": "Ne zaman",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Yorum",
+              "displayName": "Yorum",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Taslak cevap",
+              "displayName": "Taslak cevap",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Durum",
+              "displayName": "Durum",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "14e14bc0-1241-5842-8d9f-bf624528a35b",
+      "name": "Tabloya yaz",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Yorum cevap taslağı\n1. Places API (New) anahtarı → Header Auth (X-Goog-Api-Key) → 'İşletmeyi bul'.\n2. Gemini API anahtarı: aistudio.google.com → Get API key. Header Auth credential: ad x-goog-api-key. Model adı 'İstemi hazırla' düğümünün başında; Google modeli emekliye ayırırsa güncel adı yaz.\n3. Tabloda 'Cevaplar' sayfası; ilk satıra başlıklar.\n4. Taslaklar yayınlanmaz: işletme sahibi okur, düzeltir, Google İşletme Profili'nden kendisi yapıştırır.",
+        "height": 220,
+        "width": 420
+      },
+      "id": "705c6dd8-6f05-56b9-ae6a-3bcc76003378",
+      "name": "Not",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -260
+      ]
+    }
+  ],
+  "connections": {
+    "Hangi işletme?": {
+      "main": [
+        [
+          {
+            "node": "İşletmeyi bul",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İşletmeyi bul": {
+      "main": [
+        [
+          {
+            "node": "İstemi hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İstemi hazırla": {
+      "main": [
+        [
+          {
+            "node": "Yapay zekâya sor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yapay zekâya sor": {
+      "main": [
+        [
+          {
+            "node": "Taslakları yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Taslakları yaz": {
+      "main": [
+        [
+          {
+            "node": "Tabloya yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
